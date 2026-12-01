@@ -964,7 +964,11 @@ Two simplifications from the original sketch:
 
 ### Phase F (V2+): GitHub status integration
 
-**Doc:** TBD — separate doc once Phases A–C land.
+**Doc:** TBD — separate doc once Phases A–C land. The pass rules
+(two statuses: build, and tests with full-inlists coverage) are now in the
+"Report each commit's test status back to GitHub" item of
+[`docs/roadmap.md`](roadmap.md)'s feature backlog, which supersedes
+the outline below where they differ.
 **Goal:** Post commit statuses to GitHub reflecting testhub state.
 
 Outline from prior planning conversation:

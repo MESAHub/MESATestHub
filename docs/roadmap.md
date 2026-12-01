@@ -329,29 +329,133 @@ don't get lost.
   - **Status:** not started. Frontend-only (no client or API change),
     on its own branch.
 
-- **Adopt Solid Cache for `Rails.cache`.** Replace the
-  `:memory_store` (`config/application.rb`) with Rails 8's
-  DB-backed Solid Cache, completing the Solid* trio alongside the
-  already-adopted Solid Queue (which lives in the primary DB —
-  Solid Cache would too). **Motivation is robustness, not raw
-  speed:** `:memory_store` is process-local and wiped on every
-  deploy/restart, so it's only correct because Puma currently runs
-  a single process (`workers` is commented out in
-  `config/puma.rb`). The moment a second Railway replica or Puma
-  worker is added, `Rails.cache` and rack-attack's throttle
-  counters fragment per-process and silently diverge. Solid Cache
-  is shared across processes, survives deploys, and drops the
-  64 MB RAM ceiling; cost is a Postgres round-trip per cache op
-  (negligible at this traffic) plus a `solid_cache_entries` table
-  and a periodic trim (hangs off the existing Solid Queue
-  recurring-task machinery). **This does not speed up the hot
-  pages** — `commits#show`'s recursive-CTE matrix uses no caching
-  at all, so response-time wins there are a separate effort
-  (fragment-cache the matrix or optimize the query), independent
-  of the cache store. See the Railway-proxy-IP reality-check note
-  in [`CLAUDE.md`](../CLAUDE.md), which flagged the `:memory_store`
-  limitation. **Status:** not started; lower priority than
-  perf work on the heavy pages.
+- **Report each commit's test status back to GitHub** (noted Dec 2026).
+  This is dispatcher Phase F in
+  [`docs/dispatcher-and-claims.md`](dispatcher-and-claims.md), now
+  with concrete pass rules. The goal is that a MESA PR page shows
+  when its latest commit is ready to merge as far as testing goes.
+  - **How GitHub shows this:** GitHub attaches statuses to a commit
+    SHA, not to a PR. A PR page lists the statuses of its head commit
+    in the checks box next to the merge button, so each new push starts
+    over with a fresh, empty set. An external service like the testhub
+    posts one status per check name ("context"). Each status has a
+    state (`pending`, `success`, `failure` or `error`), a one-line
+    description, and a link (`target_url`); posting the same context
+    again replaces the old status. MESA's GitHub Actions (docs,
+    static-analysis, run-code-coverage) already appear there as check
+    runs, and the testhub's statuses would sit alongside them.
+  - **Statuses, not Checks:** GitHub's richer Checks API (a details page
+    and a re-run button) only accepts a GitHub App. Commit statuses
+    work with the token the testhub already has (`GIT_TOKEN`),
+    provided it can write commit statuses on `MESAHub/mesa`
+    (classic: `repo:status`; fine-grained: "Commit statuses: write").
+    Statuses show up as posted by that token's GitHub account.
+  - **Two statuses** for every tested commit, each linking to its
+    commit page (decided Dec 2026; an earlier draft had a third,
+    "two computers fully passing", which was dropped as too strict
+    for the goal of keeping failures out of `main`):
+    1. `testhub/build`: **success** once at least one computer reports
+       a successful compile and none has reported a failed one;
+       **failure** as soon as any computer fails to compile (including
+       a computer that compiles on one SDK and fails on another);
+       **pending** until the first compile report.
+    2. `testhub/tests`: **success** when both of these hold:
+       - **Coverage:** at least one computer has run every test case
+         with optional inlists. If the commit asks for `[ci fpe]` or
+         `[ci converge]`, at least one computer must also have run
+         every test in that mode. These are the same rules as the
+         existing `full_inlists_satisfied_at` / `fpe_satisfied_at` /
+         `converge_satisfied_at` columns, except that full inlists are
+         always required, not only when `[ci optional]` asks for them.
+       - **No failures** from any computer, in any configuration. FPE
+         failures count, since a run with FPE checks on means someone
+         cares about them. One exception: a *mixed* cell, where a
+         single computer's repeat runs of a test disagree, is ignored.
+         That pattern usually means a spurious failure was re-run, not
+         a real problem. A test that passes on one computer and fails
+         on another still counts as a failure. Checksum disagreements
+         are informational and don't affect the status.
+
+       **Failure** as soon as any failure lands (with the test and
+       computer named in the description). Otherwise **pending**, with
+       a description of what's missing, such as "full-inlists run
+       412/530 (tycho)" or "waiting for a [ci fpe] run".
+  - **Building blocks that already exist:**
+    - Single-computer coverage per configuration is already computed
+      by `Commit#refresh_ci_satisfaction!` for the `*_satisfied_at`
+      columns.
+    - Compile results are already rolled up per computer in
+      `CommitState#build_status`.
+    - Cell-level failing vs. mixed status (one computer's repeat runs)
+      already exists in `commit_state` and the matrix.
+
+    The new piece is a small `GithubStatus` service that turns those
+    into the two states.
+  - **Posting:**
+    - A `GithubStatusJob` runs after submissions and claim changes,
+      debounced the same way as the deferred scalar refresh, and only
+      in production.
+    - It posts a context only when its state or description has
+      changed, recording what was last posted (e.g. a
+      `github_statuses` table keyed on commit and context). This avoids
+      wasted calls and GitHub's limit of 1,000 statuses per
+      SHA/context.
+    - It skips `[ci skip]` commits.
+    - A rake task re-posts statuses for a branch's head commit, for
+      backfill or after an outage.
+  - **Required checks (later, MESA maintainers' call):** once the
+    statuses are trusted, branch protection on `main` can list any of
+    them as "required", and GitHub then blocks merging until they're
+    green. Until then they're advisory.
+  - **Settled (Dec 2026):**
+    - `[ci skip]` commits get no statuses. A PR whose head commit is
+      `[ci skip]` will show no testhub checks. That's accepted; it's
+      still better than having no checks at all.
+    - PRs from forks don't need support: maintainers re-push forked
+      PRs to `MESAHub/mesa` as branches and open an internal PR.
+    - **Full-inlists runs need no dispatcher change.** Many computers
+      run all inlists by default (and should), and there's no way to
+      know in advance which commit will be the last one before a
+      merge. The existing distributed testing is trusted to get full
+      runs on PR heads.
+  - **Nice-to-have follow-up: prefer open PRs in the dispatcher.**
+    If the hub knew which commits are the head of an open PR, the
+    dispatcher could route computers that run full inlists to them
+    first, quietly speeding PRs toward a green `testhub/tests`. The
+    hub doesn't track PRs today:
+    - The webhook handles only `push` events.
+    - The `commits.pull_request` column is never written.
+    - `lib/tasks/update_pulls.rake` calls a `Commit.api_update_pulls`
+      that no longer exists.
+
+    Two ways to add it:
+    - Subscribe the `MESAHub/mesa` webhook to `pull_request` events
+      (opened, synchronize, reopened, closed) and store open PRs'
+      head branch and SHA.
+    - Poll the public `pulls` API.
+
+    Either way, delete or replace the dead rake task and column.
+  - **Open questions:**
+    - **Narrow the token (deferred, Dec 2026).** Checked Dec 2026:
+      `GIT_TOKEN` is a classic token (`ghp_`) on the `MESA-testhub` bot
+      account, so statuses would show as posted by `MESA-testhub`. It
+      has no expiration date. Its `repo` scope already covers writing
+      commit statuses, so no new permission is needed. But it also
+      carries `admin:org`, `admin:repo_hook`, `admin:public_key`,
+      `admin:gpg_key`, `delete:packages`, `workflow`, `user`, `gist`
+      and more, all on a token that lives on an internet-facing app.
+      The hub only reads the public `MESAHub/mesa` repo (`compare`,
+      `content`, `commits`, `commit`, `branches`), which needs no scope
+      at all. The fix is to replace it with a classic token on
+      `MESA-testhub` that has only `repo:status`, update `GIT_TOKEN` on
+      Railway, then revoke the old one.
+
+      Deferred for now: only the project owner can open the Railway
+      environment, and that login is tied to their GitHub account, so
+      a leak would take a GitHub compromise, and that would be a
+      disaster anyway. **Do this before anyone else gets access to the
+      Railway project.**
+  - **Status:** not started. Testhub-only: no `mesa_test` change.
 
 ## External dependencies (no code action required)
 
@@ -403,6 +507,25 @@ The build-log / test-log CORS probe note moved up to the
 own, just something that resolves when DNS cuts over.
 
 ## Done
+
+- **Solid Cache for `Rails.cache`** (Nov 2026, PR #142). Production's
+  `Rails.cache` moved from the process-local `:memory_store` to
+  DB-backed Solid Cache in the primary DB, alongside Solid Queue
+  (`config/cache.yml`, `solid_cache_entries` table). Cached commit
+  states now survive deploys and would be shared if Puma ever runs
+  more than one process.
+  - `CommitStateCache` is keyed on a digest of the files that define
+    the status rules, not the deploy's git SHA, so only deploys that
+    change those rules invalidate it.
+  - Rack::Attack's throttle counters stay on their own memory store in
+    production, to avoid a DB write per request. They are still
+    per-process, so a second Puma worker or Railway replica would
+    still split them.
+  - `Branch.recently_tested` caches its ranking for a minute.
+  - Drive-by: Solid Queue's idle worker polls once a second instead
+    of every 0.1 s.
+  - This doesn't speed up the hot pages: the `commits#show` matrix is
+    still uncached.
 
 - **Email provider migration** (off-phase, May 2026). The
   Heroku-Mailgun add-on path was retired ahead of the eventual
