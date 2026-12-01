@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_04_130100) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_01_220000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -136,6 +136,17 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_04_130100) do
     t.index ["api_key_digest"], name: "index_computers_on_api_key_digest", unique: true
     t.index ["name"], name: "index_computers_on_name", unique: true
     t.index ["user_id"], name: "index_computers_on_user_id"
+  end
+
+  create_table "github_commit_statuses", force: :cascade do |t|
+    t.bigint "commit_id", null: false
+    t.string "context", null: false
+    t.string "state", null: false
+    t.string "description", null: false
+    t.datetime "posted_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["commit_id", "context"], name: "index_github_commit_statuses_on_commit_id_and_context", unique: true
   end
 
   create_table "inlist_data", force: :cascade do |t|
@@ -424,6 +435,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_04_130100) do
   add_foreign_key "commit_rewrites", "commits", column: "new_commit_id", on_delete: :nullify
   add_foreign_key "commit_rewrites", "commits", column: "old_commit_id", on_delete: :cascade
   add_foreign_key "computers", "users", on_delete: :cascade
+  add_foreign_key "github_commit_statuses", "commits", on_delete: :cascade
   add_foreign_key "inlist_data", "instance_inlists"
   add_foreign_key "instance_inlists", "test_instances"
   add_foreign_key "solid_queue_blocked_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade

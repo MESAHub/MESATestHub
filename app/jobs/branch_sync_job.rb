@@ -49,7 +49,12 @@ class BranchSyncJob < ApplicationJob
     BranchBackfillJob.perform_now(branch.id)
 
     head_commit = Commit.find_by(sha: payload[:after])
-    branch.update!(head_id: head_commit.id) if head_commit
+    return unless head_commit
+
+    branch.update!(head_id: head_commit.id)
+    # Show the new head's statuses (pending, at first) on GitHub now
+    # rather than after its first result.
+    GithubStatusJob.enqueue(head_commit.id)
   end
 
   def handle_push(branch_name, payload)
@@ -103,6 +108,7 @@ class BranchSyncJob < ApplicationJob
 
     if (head_id = sha_to_id[after] || Commit.where(sha: after).pick(:id))
       branch.update!(head_id: head_id)
+      GithubStatusJob.enqueue(head_id)
     end
 
     branch.absorb_commits(sha_to_id.values)

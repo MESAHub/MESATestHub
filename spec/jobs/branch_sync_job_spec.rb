@@ -89,6 +89,20 @@ RSpec.describe BranchSyncJob, type: :job do
       expect(new_commit.parents).to eq([before_commit])
     end
 
+    it 'queues GitHub statuses for the new head when they are on' do
+      new_sha = sha40('newhead')
+      mock_client = double('octokit')
+      allow(Commit).to receive(:api).and_return(mock_client)
+      allow(mock_client).to receive(:compare)
+        .and_return(commits: [gh_commit(sha: new_sha, parent_shas: [before_commit.sha])])
+
+      Rails.configuration.x.github_statuses = true
+      described_class.new.perform(payload('before' => before_commit.sha, 'after' => new_sha))
+      expect(GithubStatusJob).to have_been_enqueued.with(Commit.find_by(sha: new_sha).id)
+    ensure
+      Rails.configuration.x.github_statuses = false
+    end
+
     it 'is a no-op when compare returns no commits (e.g., reset to same SHA)' do
       mock_client = double('octokit')
       allow(Commit).to receive(:api).and_return(mock_client)

@@ -653,6 +653,9 @@ helper or partial exists.
 - `dev:client_fixture:{setup,report,teardown}` — throwaway user /
   computer / commit in the dev DB for driving a local `mesa_test`
   end to end (development only; see `docs/dispatcher-and-claims.md`)
+- `github_statuses:post` (`SHA=` / `BRANCH=`, `FORCE=1`) and
+  `github_statuses:heads` (`DAYS=30`) — post GitHub commit statuses by
+  hand (needs `GITHUB_STATUSES_ENABLED=1`)
 - `db:pull_prod` — sync local dev DB from Railway production
 - `update_pulls:update` — GitHub PR data
 - `compute_delays`
@@ -682,6 +685,10 @@ helper or partial exists.
   for transient-error resilience.
 - `GIT_TOKEN` env var = personal access token.
 - Hard-coded to `MESAHub/mesa`.
+- Posts `testhub/build` and `testhub/tests` commit statuses back to
+  GitHub (`GithubStatus` rules, `GithubStatusJob`) when
+  `GITHUB_STATUSES_ENABLED=1`. See
+  [`docs/github-status.md`](docs/github-status.md).
 
 ## Conventions
 
@@ -709,6 +716,8 @@ Production (Railway service):
 - `SECRET_KEY_BASE` — random, regenerate with `bundle exec rails secret`
 - `DATABASE_URL` — reference to Railway Postgres service
 - `GIT_TOKEN`, `GIT_USERNAME`, `GITHUB_WEBHOOK_SECRET` — GitHub API + webhook
+- `GITHUB_STATUSES_ENABLED` = `1` to post commit statuses to GitHub
+  (off when unset; [`docs/github-status.md`](docs/github-status.md))
 - `RESEND_API_KEY` — outbound mail via Resend's HTTPS API (Railway
   blocks outbound SMTP; see
   [`app/mailers/application_mailer.rb`](app/mailers/application_mailer.rb))

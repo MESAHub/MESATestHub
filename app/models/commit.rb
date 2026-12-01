@@ -30,6 +30,7 @@ class Commit < ApplicationRecord
 
   # Dispatcher/claims feature — see docs/dispatcher-and-claims.md.
   has_many :claims, dependent: :destroy
+  has_many :github_commit_statuses, dependent: :delete_all
   # Pre-filtered association for the "is anyone working on this
   # commit right now?" question. Cheap to eager-load on the commits
   # index without sucking in the entire claim history of the SHA.
@@ -784,12 +785,20 @@ class Commit < ApplicationRecord
     return if total.zero?
 
     updates = pending.each_with_object({}) do |(col, (_, config)), out|
-      covered = TestInstance.where(commit_id: id).where(ci_run_condition(config))
-                            .group(:computer_id).distinct.count(:test_case_commit_id)
-                            .values.max || 0
+      covered = ci_coverage(config)&.last || 0
       out[col] = at if covered >= total
     end
     update_columns(updates) if updates.any?
+  end
+
+  # The single computer that has run the most of this commit's tests in
+  # `config` (a CI_RUN_CONDITIONS key), pass or fail:
+  # [computer_id, distinct tests run], or nil when nobody has. Shared by
+  # refresh_ci_satisfaction! and GithubStatus.
+  def ci_coverage(config)
+    TestInstance.where(commit_id: id).where(ci_run_condition(config))
+                .group(:computer_id).distinct.count(:test_case_commit_id)
+                .max_by { |computer_id, count| [count, -computer_id] }
   end
 
   # corrected_time never sits below commit_time. Commits made through

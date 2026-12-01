@@ -43,6 +43,7 @@ class CommitRefreshJob < ApplicationJob
       # since it counts their statuses.
       commit.save
       commit.refresh_ci_satisfaction!
+      GithubStatusJob.enqueue(commit_id)
     rescue StandardError
       # Put the flags back so the work isn't lost: the next result's
       # mark, or the stale_scalars sweep (config/recurring.yml), retries.

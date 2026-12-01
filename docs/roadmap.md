@@ -455,7 +455,15 @@ don't get lost.
       a leak would take a GitHub compromise, and that would be a
       disaster anyway. **Do this before anyone else gets access to the
       Railway project.**
-  - **Status:** not started. Testhub-only: no `mesa_test` change.
+  - **Status:** built on `feature-github-status` (Dec 2026), switched
+    off until `GITHUB_STATUSES_ENABLED=1` is set. See
+    [`docs/github-status.md`](github-status.md) for the implemented
+    rules and rollout steps. Testhub-only: no `mesa_test` change.
+    - One rule changed while building it: build failures are judged per
+      computer *and toolchain*, so a failed build that the same
+      computer and toolchain later built successfully (a retry) doesn't
+      count. A failure on one SDK next to a success on another still
+      does.
 
 ## External dependencies (no code action required)
 
