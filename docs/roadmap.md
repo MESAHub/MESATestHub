@@ -435,28 +435,27 @@ don't get lost.
     - Poll the public `pulls` API.
 
     Either way, delete or replace the dead rake task and column.
-  - **Open questions:**
-    - **Narrow the token (deferred, Dec 2026).** Checked Dec 2026:
-      `GIT_TOKEN` is a classic token (`ghp_`) on the `MESA-testhub` bot
-      account, so statuses would show as posted by `MESA-testhub`. It
-      has no expiration date. Its `repo` scope already covers writing
-      commit statuses, so no new permission is needed. But it also
-      carries `admin:org`, `admin:repo_hook`, `admin:public_key`,
-      `admin:gpg_key`, `delete:packages`, `workflow`, `user`, `gist`
-      and more, all on a token that lives on an internet-facing app.
-      The hub only reads the public `MESAHub/mesa` repo (`compare`,
-      `content`, `commits`, `commit`, `branches`), which needs no scope
-      at all. The fix is to replace it with a classic token on
-      `MESA-testhub` that has only `repo:status`, update `GIT_TOKEN` on
-      Railway, then revoke the old one.
-
-      Deferred for now: only the project owner can open the Railway
-      environment, and that login is tied to their GitHub account, so
-      a leak would take a GitHub compromise, and that would be a
-      disaster anyway. **Do this before anyone else gets access to the
-      Railway project.**
-  - **Status:** built on `feature-github-status` (Dec 2026), switched
-    off until `GITHUB_STATUSES_ENABLED=1` is set. See
+  - **Token and access (resolved Dec 2026):**
+    - `GIT_TOKEN` is a classic token (`ghp_`) on the `MESA-testhub` bot
+      account, with no expiration date. It used to carry `repo`,
+      `admin:org`, `workflow` and a dozen other scopes. Its scopes were
+      narrowed in place to **`repo:status` only**, so the token string
+      didn't change and nothing on Railway had to change either.
+    - Everything else the hub does is a read of the public
+      `MESAHub/mesa` repo (`compare`, `content`, `commits`, `commit`,
+      `branches`, and `issues` for the digest), which needs no scope.
+    - Posting statuses also needs the *account* to have the Write role
+      on `MESAHub/mesa`. `MESA-testhub` only had Read, so the first
+      backfill got 404s, until it was given Write.
+    - With `repo:status` alone, the token can post statuses but can't
+      push code or touch workflows, even though the account has Write.
+    - All three checks passed after the change: scopes header, a forced
+      status post, and a read.
+    - Editing a classic token's scopes takes effect immediately.
+      Unchecking `repo` on GitHub's page is locked until `workflow`
+      (and, on older tokens, the packages scopes) is unchecked first.
+  - **Status:** shipped (PRs #163 and #164, Dec 2026) and switched on in
+    production with `GITHUB_STATUSES_ENABLED=1`. See
     [`docs/github-status.md`](github-status.md) for the implemented
     rules and rollout steps. Testhub-only: no `mesa_test` change.
     - One rule changed while building it: build failures are judged per

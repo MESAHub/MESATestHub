@@ -21,7 +21,11 @@ decisions behind it are recorded in the roadmap's backlog entry
 - The testhub uses the plain Commit Statuses API, not the Checks API,
   because Checks need a GitHub App. Statuses are posted with
   `GIT_TOKEN`, so they show as posted by its account (`MESA-testhub`).
-  Its `repo` scope covers writing statuses.
+  Two things are needed:
+  - the token's **`repo:status`** scope, which is its only scope (every
+    read the hub makes is of the public repo and needs none);
+  - the **Write** role for `MESA-testhub` on `MESAHub/mesa`. Without
+    it, GitHub answers status posts with 404.
 - These statuses are advisory. MESA maintainers can make either one
   "required" in `main`'s branch protection, and GitHub then blocks
   merging until it's green.
