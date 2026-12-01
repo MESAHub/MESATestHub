@@ -18,6 +18,12 @@ module MESATestHub
     # The test env turns this off to refresh inline.
     config.x.defer_scalar_refresh = true
 
+    # Post testhub/build and testhub/tests statuses to MESA commits on
+    # GitHub (GithubStatusJob, docs/github-status.md). Off unless the
+    # deploy sets GITHUB_STATUSES_ENABLED=1, so it can be switched on
+    # and off without a code change.
+    config.x.github_statuses = ENV['GITHUB_STATUSES_ENABLED'] == '1'
+
     # Enable rack-attack middleware (configured in initializers/rack_attack.rb)
     config.middleware.use Rack::Attack
 
