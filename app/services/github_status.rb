@@ -56,13 +56,12 @@ class GithubStatus
   end
 
   def tests_status
-    failures = failing_cells
+    failures = failing_tests
     if failures.any?
-      tests = failures.map(&:first).uniq
-      shown = failures.first(3).map { |tc, cid| "#{test_name(tc)} (#{computer_name(cid)})" }
+      shown = failures.first(3).map { |name, computers| "#{name} (#{computers.join(', ')})" }
       more = failures.size > 3 ? ", +#{failures.size - 3} more" : ''
       return status(TESTS, 'failure',
-                    "#{pluralize(tests.size, 'test')} failing: #{shown.join(', ')}#{more}")
+                    "#{pluralize(failures.size, 'test')} failing: #{shown.join(', ')}#{more}")
     end
 
     total = @commit.test_case_commits.count
@@ -127,13 +126,15 @@ class GithubStatus
     (explicit | implicit)
   end
 
-  # [[test_case_id, computer_id], ...] for every matrix cell that failed,
-  # in test-name order.
-  def failing_cells
-    cells = @commit.test_computer_matrix.flat_map do |test_case_id, row|
-      row.select { |_cid, cell| cell[:status] == :fail }.keys.map { |cid| [test_case_id, cid] }
-    end
-    cells.sort_by { |tc, cid| [test_name(tc), computer_name(cid)] }
+  # [[test name, [computer names]], ...] for every test with a failed
+  # matrix cell, in test-name order, each test's computers sorted.
+  def failing_tests
+    @commit.test_computer_matrix.filter_map do |test_case_id, row|
+      computer_ids = row.select { |_cid, cell| cell[:status] == :fail }.keys
+      next if computer_ids.empty?
+
+      [test_name(test_case_id), computer_ids.map { |cid| computer_name(cid) }.sort]
+    end.sort_by(&:first)
   end
 
   def test_name(test_case_id)

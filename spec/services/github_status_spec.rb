@@ -104,6 +104,26 @@ RSpec.describe GithubStatus do
       expect(s.description).to eq('1 test failing: wd_aic (beta)')
     end
 
+    it 'names each failing test once, with every computer it failed on' do
+      [alpha, beta].each do |computer|
+        tccs.each { |tcc| run!(tcc, on: computer, passed: false, failure_type: 'run_checksum') }
+      end
+      expect(status(described_class::TESTS).description)
+        .to eq('2 tests failing: pisn (alpha, beta), wd_aic (alpha, beta)')
+    end
+
+    it 'counts the tests left out of the description, not cells' do
+      extra = %w[a_one b_two c_three].map { |n| create(:test_case, name: n, module: 'star') }
+      extra.each do |tc|
+        tcc = create(:test_case_commit, commit: commit, test_case: tc)
+        run!(tcc, on: alpha, passed: false, failure_type: 'run_checksum')
+        run!(tcc, on: beta, passed: false, failure_type: 'run_checksum')
+      end
+      run!(tccs[0], on: alpha, passed: false, failure_type: 'run_checksum')
+      expect(status(described_class::TESTS).description)
+        .to eq('4 tests failing: a_one (alpha, beta), b_two (alpha, beta), c_three (alpha, beta), +1 more')
+    end
+
     it 'ignores a mixed cell: one computer re-ran a test in the same configuration and it passed' do
       tccs.each { |tcc| run!(tcc, on: alpha, run_optional: true) }
       run!(tccs[0], on: alpha, run_optional: true, passed: false, failure_type: 'run_checksum')
