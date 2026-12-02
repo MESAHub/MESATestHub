@@ -1,6 +1,8 @@
 require 'rails_helper'
 
 RSpec.describe CommitsHelper, type: :helper do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:anchor) { Time.zone.local(2026, 9, 4, 23, 59, 59) }
 
   describe '#commit_when_label' do
@@ -25,10 +27,14 @@ RSpec.describe CommitsHelper, type: :helper do
   end
 
   describe '#group_commits_by_age' do
+    # Pinned to midday: "1.hour.ago" crosses midnight when the suite runs
+    # in the first hour of a UTC day, and the commit lands in Yesterday.
     it 'uses present-tense labels when measured from now' do
-      c = build_stubbed(:commit, commit_time: 1.hour.ago)
-      expect(helper.group_commits_by_age([c], now: Time.current, mode: :now).map { |_, label, _| label }).to eq(['Today'])
-      expect(helper.group_commits_by_age([c], now: Time.current, mode: :date).map { |_, label, _| label }).to eq(['Same day'])
+      travel_to Time.zone.local(2026, 9, 4, 12, 0, 0) do
+        c = build_stubbed(:commit, commit_time: 1.hour.ago)
+        expect(helper.group_commits_by_age([c], now: Time.current, mode: :now).map { |_, label, _| label }).to eq(['Today'])
+        expect(helper.group_commits_by_age([c], now: Time.current, mode: :date).map { |_, label, _| label }).to eq(['Same day'])
+      end
     end
   end
 end
