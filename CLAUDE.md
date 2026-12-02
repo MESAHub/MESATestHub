@@ -69,6 +69,11 @@ Before doing non-trivial work, read the appropriate doc:
 - **[`docs/api-keys.md`](docs/api-keys.md)** — per-computer API
   keys (`Authorization: Bearer mth_…`) accepted on every client
   endpoint alongside the legacy email + password, which keeps working.
+- **[`docs/github-status.md`](docs/github-status.md)** — the
+  `testhub/build` and `testhub/tests` commit statuses posted to MESA
+  PRs (dispatcher Phase F, Dec 2026): pass rules, when they post, the
+  token/Write-role requirements, and the on/off switch.
+
 When changes invalidate the plan, update the relevant doc in the same commit
 that makes the change.
 
@@ -619,6 +624,11 @@ helper or partial exists.
   feature branches.**
 - `bundle exec rspec spec/requests/auth_spec.rb` — single file.
 - CI runs the same command on push + PR via `.github/workflows/test.yml`.
+- Request specs render the layout, so they need a built
+  `tailwind.css`: run `bin/rails tailwindcss:build` first, or ~44 of
+  them fail with `The asset "tailwind.css" is not present`. If macOS
+  kills the Tailwind binary (exit 137 / SIGKILL), re-sign it ad hoc:
+  `codesign --force -s - $(bundle exec ruby -e 'print Gem::Specification.find { _1.name.start_with?("tailwindcss-ruby") }.gem_dir')/exe/*/tailwindcss`.
 
 ### Database
 - `bundle exec rails db:migrate`
@@ -641,7 +651,11 @@ helper or partial exists.
   the upgrade is `Download → Stop old server → Start new server`.
   If the GUI Stop button leaves a phantom postmaster running
   against a now-deleted binary, signal the PID directly:
-  `kill -INT $(lsof -i :5432 -t | head -1)`.)
+  `kill -INT $(lsof -i :5432 -t | head -1)`. The `pg` gem links
+  against one Postgres.app version's `libpq`; after switching
+  versions, Rails fails with "Library not loaded: …/Versions/NN/lib/
+  libpq.5.dylib" until you rebuild it:
+  `gem pristine pg --version <locked version> -- --with-pg-config=/Applications/Postgres.app/Contents/Versions/latest/bin/pg_config`.)
 
 ### Custom Rake tasks (in `lib/tasks/`)
 - `morning_mailer:daily` — daily mesa-developers digest (production
@@ -657,7 +671,10 @@ helper or partial exists.
   `github_statuses:heads` (`DAYS=30`) — post GitHub commit statuses by
   hand (needs `GITHUB_STATUSES_ENABLED=1`)
 - `db:pull_prod` — sync local dev DB from Railway production
-- `update_pulls:update` — GitHub PR data
+- `update_pulls` — **dead**: calls `Commit.api_update_pulls`, which no
+  longer exists, and the `commits.pull_request` column it fed is never
+  written. Remove or replace it if PR awareness is ever added (see the
+  roadmap's GitHub-status entry).
 - `compute_delays`
 - `cleanup_orphaned_commits`
 
@@ -683,7 +700,12 @@ helper or partial exists.
 ### GitHub integration
 - `octokit` for the API, `faraday-http-cache` for caching, `faraday-retry`
   for transient-error resilience.
-- `GIT_TOKEN` env var = personal access token.
+- `GIT_TOKEN` env var = classic personal access token on the
+  `MESA-testhub` bot account, scoped to **`repo:status` only** (Dec
+  2026). Every read the hub makes is of the public repo and needs no
+  scope; `repo:status`, plus the account's Write role on `MESAHub/mesa`,
+  covers posting commit statuses. Don't widen it without a reason: the
+  account has Write, so a broader scope would let the token push code.
 - Hard-coded to `MESAHub/mesa`.
 - Posts `testhub/build` and `testhub/tests` commit statuses back to
   GitHub (`GithubStatus` rules, `GithubStatusJob`) when
@@ -715,7 +737,8 @@ Production (Railway service):
 - `RAILS_LOG_TO_STDOUT`, `RAILS_SERVE_STATIC_FILES` = `enabled`
 - `SECRET_KEY_BASE` — random, regenerate with `bundle exec rails secret`
 - `DATABASE_URL` — reference to Railway Postgres service
-- `GIT_TOKEN`, `GIT_USERNAME`, `GITHUB_WEBHOOK_SECRET` — GitHub API + webhook
+- `GIT_TOKEN`, `GITHUB_WEBHOOK_SECRET` — GitHub API + webhook
+  (`GIT_USERNAME` is also set but nothing in the code reads it)
 - `GITHUB_STATUSES_ENABLED` = `1` to post commit statuses to GitHub
   (off when unset; [`docs/github-status.md`](docs/github-status.md))
 - `RESEND_API_KEY` — outbound mail via Resend's HTTPS API (Railway

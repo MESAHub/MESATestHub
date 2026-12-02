@@ -3,7 +3,11 @@
 **Status:** Phases A and B merged (MESAHub/MESATestHub#97, #99, May
 2026). Phase C (dispatcher endpoint) merged Oct 2026. Phase D (the
 `mesa_test` client) is done as mesa_test 2.0.0 (Oct 2026), which also
-requires per-computer API keys; released on RubyGems Oct 25, 2026. Claim sweeping runs as the `claim_sweep` Solid Queue
+requires per-computer API keys; released on RubyGems Oct 25, 2026.
+Phase F (GitHub commit statuses) shipped Dec 2026
+(MESAHub/MESATestHub#163, #164; see
+[`github-status.md`](github-status.md)). Phases E and G are not
+started. Claim sweeping runs as the `claim_sweep` Solid Queue
 recurring task (`ClaimSweeperJob`, every 5 min — see
 `config/recurring.yml`).
 
@@ -964,11 +968,13 @@ Two simplifications from the original sketch:
 
 ### Phase F (V2+): GitHub status integration
 
-**Doc:** TBD — separate doc once Phases A–C land. The pass rules
-(two statuses: build, and tests with full-inlists coverage) are now in the
-"Report each commit's test status back to GitHub" item of
-[`docs/roadmap.md`](roadmap.md)'s feature backlog, which supersedes
-the outline below where they differ.
+**Status:** shipped Dec 2026. **Doc:**
+[`github-status.md`](github-status.md) describes what was built:
+two statuses, `testhub/build` and `testhub/tests` (tests requires
+full-inlists coverage). The outline below is the original sketch; where
+they differ, the doc wins. Notably, there's no in-flight "pending iff
+claims" rule, and posting runs from `CommitRefreshJob` and
+`BranchSyncJob` rather than from Submission/Claim callbacks.
 **Goal:** Post commit statuses to GitHub reflecting testhub state.
 
 Outline from prior planning conversation:
@@ -1051,5 +1057,5 @@ code gets written. Listed here so they don't get lost.
 
 - [`roadmap.md`](roadmap.md) — overall modernization history; this
   doc is the first major post-migration feature.
-- (Future) `docs/github-status.md` — the GitHub CI status feature
-  that this work unblocks.
+- [`github-status.md`](github-status.md) — the GitHub commit-status
+  feature (Phase F).

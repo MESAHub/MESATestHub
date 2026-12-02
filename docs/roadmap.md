@@ -218,8 +218,9 @@ don't get lost.
   Adds a dispatcher API that tells `mesa_test` what to test next,
   plus a `claims` data model that tracks in-flight work as a
   first-class object. Honors `[ci skip]`, `[ci optional]`,
-  `[ci fpe]`, and `[ci converge]` flags. Unblocks a future GitHub
-  CI status integration. Full design and phased plan in
+  `[ci fpe]`, and `[ci converge]` flags. Its Phase F, GitHub commit
+  statuses, shipped in Dec 2026 (see the GitHub-status entry below).
+  Full design and phased plan in
   [`docs/dispatcher-and-claims.md`](dispatcher-and-claims.md).
   **Status:** Phases A (schema + CI flag parsing) and B (claims
   endpoint, sweeper, claims as the "pending" signal) merged in
