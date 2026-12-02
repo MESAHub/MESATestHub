@@ -654,8 +654,12 @@ helper or partial exists.
   `kill -INT $(lsof -i :5432 -t | head -1)`. The `pg` gem links
   against one Postgres.app version's `libpq`; after switching
   versions, Rails fails with "Library not loaded: …/Versions/NN/lib/
-  libpq.5.dylib" until you rebuild it:
-  `gem pristine pg --version <locked version> -- --with-pg-config=/Applications/Postgres.app/Contents/Versions/latest/bin/pg_config`.)
+  libpq.5.dylib" until you rebuild it with that version's `bin` first
+  on `PATH` (`gem pristine` ignores `-- --with-pg-config=…`, so the
+  build only finds `pg_config` through `PATH`):
+  `PATH="/Applications/Postgres.app/Contents/Versions/18/bin:$PATH" gem pristine pg --version <locked version>`.
+  Use rbenv's `gem` (`~/.rbenv/shims/gem`) if the shell hasn't run
+  `rbenv init`.)
 
 ### Custom Rake tasks (in `lib/tasks/`)
 - `morning_mailer:daily` — daily mesa-developers digest (production
